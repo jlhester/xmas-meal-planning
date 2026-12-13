@@ -311,6 +311,36 @@ def main():
         expect(page.locator("#filter-cook")).to_have_value("all")
         print("ok  view-only + filter by cook")
 
+        # 10b. sticky day heading: scrolled into the middle of a day, its heading sits just under the header
+        page.locator("[data-view='menu']").click()
+        page.evaluate("""() => { const d = document.querySelector('#day-2026-12-24');
+                                window.scrollTo(0, d.getBoundingClientRect().top + window.scrollY + d.offsetHeight / 2); }""")
+        page.wait_for_timeout(150)
+        pinned = page.evaluate("""() => { const hb = document.querySelector('.site-header').getBoundingClientRect().bottom;
+            const t = document.querySelector('#day-2026-12-24 .day-title').getBoundingClientRect();
+            return [Math.round(t.top - hb), t.bottom < window.innerHeight / 3]; }""")
+        assert abs(pinned[0]) <= 2 and pinned[1], f"day heading not pinned under the header: {pinned}"
+        page.screenshot(path=SHOTS / "15-sticky-day.png")
+        print("ok  sticky day heading")
+
+        # 10c. activity log: only the admin's name shows the tab; it lists name picks and changes with devices
+        expect(page.locator("#activity-tab")).to_be_hidden()
+        page.locator("#role-chip").click()
+        page.locator("#role-grid button", has_text="Avery").click()
+        expect(page.locator("#activity-tab")).to_be_visible()
+        page.locator("#activity-tab").click()
+        expect(page.locator(".activity table.log").first).to_be_visible()
+        log_text = page.locator(".activity").inner_text()
+        for want in ("Picked name", "Unlocked admin", "Wrong admin passphrase", "Devices"):
+            assert want in log_text, f"activity log missing {want!r}"
+        expect(page.locator(".activity tbody tr").first).to_be_visible()
+        page.screenshot(path=SHOTS / "16-activity.png", full_page=True)
+        page.locator("#role-chip").click()
+        page.locator("#role-grid button", has_text="Blake").click()
+        expect(page.locator("#activity-tab")).to_be_hidden()
+        expect(page.locator(".activity")).to_have_count(0)
+        print("ok  activity log")
+
         # 11. phone layout
         phone = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
         mp = phone.new_page()
@@ -321,6 +351,11 @@ def main():
         mp.screenshot(path=SHOTS / "05-phone-top.png")
         mp.locator("#day-2026-12-25").scroll_into_view_if_needed()
         mp.screenshot(path=SHOTS / "06-phone-christmas.png")
+        mp.evaluate("window.scrollBy(0, 300)")
+        mp.wait_for_timeout(150)
+        top = mp.evaluate("Math.round(document.querySelector('#day-2026-12-25 .day-title').getBoundingClientRect().top)")
+        assert abs(top) <= 2, f"phone: day heading should pin to the top, is at {top}px"
+        mp.screenshot(path=SHOTS / "06b-phone-sticky-day.png")
         overflow = mp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert overflow <= 0, f"phone layout scrolls sideways by {overflow}px"
         mp.locator("[data-action='edit-item']").first.click()

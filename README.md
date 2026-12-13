@@ -59,6 +59,14 @@ uv run --no-project --with playwright python tests/e2e.py /tmp/xmas-shots      #
 
 ## How it works
 
+- **Activity log (admin only)**: the *Activity* tab, shown when the admin's name is picked and unlocked with
+  `ADMIN_PASSWORD`, lists sign-ins, wrong passphrases, lockouts (once per address per 15 minutes), admin unlocks,
+  name picks, visits (once per device per 6 hours) and every change, each with the device (a random id cookie
+  set at sign-in, shown as e.g. "iPhone · Safari #3f2a") and address. It's stored in the database (`audit`,
+  `devices` tables), since Fly keeps server logs only briefly. The shared passphrase means it shows which
+  *device* did what, not proof of who; the sign-in page says that activity is logged. The everyone-visible
+  "Recent changes" list doesn't include devices or addresses.
+- **Day headings stay visible**: each day's heading sticks under the header while scrolling through that day.
 - **Roles**: people pick their name (or view-only) in the browser. There are no accounts. Writes carry an
   `X-Person` header and the server rejects writes from view-only or unknown names.
 - **Prep section**: a step is listed under a day's Prep when it's for a later meal: a later day, or that

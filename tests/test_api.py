@@ -2,6 +2,7 @@
 
 import json
 import os
+from contextlib import closing
 import sys
 import tempfile
 import threading
@@ -428,6 +429,104 @@ class TestFamilyConfig(unittest.TestCase):
             os.environ["FAMILY_FILE"] = self.family_file(**bad)
             with self.assertRaises(config.FamilyConfigError, msg=bad):
                 open_store(os.path.join(self.tmp.name, f"z{len(str(bad))}.db"))
+
+
+class TestActivityLegacy(unittest.TestCase):
+    def test_changes_from_before_the_log_still_listed_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = open_store(os.path.join(tmp, "a.db"))
+            store.add_item(new_item(name="Old"), "Avery")
+            import sqlite3
+            with closing(sqlite3.connect(os.path.join(tmp, "a.db"))) as c:  # simulate a pre-log database
+                c.execute("DELETE FROM audit"); c.commit()
+            store.add_item(new_item(name="New"), "Blake")
+            details = [e["detail"] for e in store.activity()["events"] if e["kind"] == "change"]
+            self.assertEqual(len([d for d in details if "Old" in d]), 1)
+            self.assertTrue(details.index(next(d for d in details if "New" in d)) < details.index(next(d for d in details if "Old" in d)))
+
+
+class TestActivityLog(ServerCase):
+    password = "jingle"
+    UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"
+
+    def request(self, method, path, body=None, headers=None, form=None):
+        h = {"User-Agent": self.UA, **(headers or {})}
+        data = None
+        if form is not None:
+            data = form.encode()
+        elif body is not None:
+            data, h["Content-Type"] = json.dumps(body).encode(), "application/json"
+        req = urllib.request.Request(self.root + path, data=data, method=method, headers=h)
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        try:
+            with urllib.request.build_opener(NoRedirect).open(req) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            body = e.read(); e.close()
+            return e.code, e.headers, body
+
+    def sign_in(self):
+        status, headers, _ = self.request("POST", "/login", form="password=jingle")
+        self.assertEqual(status, 303)
+        cookies = [c.split(";")[0] for c in headers.get_all("Set-Cookie")]
+        self.assertTrue(any(c.startswith("xmas2026_device=") for c in cookies), cookies)
+        return "; ".join(cookies)
+
+    def activity(self, cookie):
+        status, _, body = self.request("GET", "/api/activity", headers={"Cookie": cookie})
+        return status, json.loads(body)
+
+    def test_signins_names_changes_and_refusals_are_logged(self):
+        self.request("POST", "/login", form="password=wrong")
+        cookie = self.sign_in()
+        device = [c.split("=", 1)[1] for c in cookie.split("; ") if c.startswith("xmas2026_device=")][0]
+        h = {"Cookie": cookie}
+        self.request("GET", "/", headers=h)
+        self.request("POST", "/api/whoami", {"person": "Blake"}, headers=h)
+        self.request("POST", "/api/whoami", {"person": "Blake"}, headers=h)  # unchanged: not logged twice
+        status, _, body = self.request("POST", "/api/items", new_item(name="Logged dish"), headers={**h, "X-Person": "Blake"})
+        self.assertEqual(status, 201)
+        item_id = json.loads(body)["id"]
+        self.assertEqual(self.request("DELETE", f"/api/items/{item_id}", headers={**h, "X-Person": "Blake"})[0], 403)
+
+        # the log is admin-only
+        self.assertEqual(self.activity(cookie)[0], 403)
+        status, hdrs, _ = self.request("POST", "/api/admin/login", {"password": "santa"}, headers={**h, "X-Person": "Avery"})
+        admin_cookie = cookie + "; " + hdrs["Set-Cookie"].split(";")[0]
+        status, log = self.activity(admin_cookie)
+        self.assertEqual(status, 200)
+        kinds = [e["kind"] for e in reversed(log["events"])]
+        self.assertEqual(kinds[:6], ["signin-failed", "signin", "visit", "picked-name", "change", "delete-refused"])
+        for k in ("signin-failed", "signin", "visit", "picked-name", "change", "delete-refused", "admin-unlock"):
+            self.assertIn(k, kinds)
+        self.assertEqual(kinds.count("picked-name"), 1)
+        change = next(e for e in log["events"] if e["kind"] == "change")
+        self.assertEqual((change["person"], change["device"]), ("Blake", device))
+        self.assertIn("Logged dish", change["detail"])
+        dev = next(d for d in log["devices"] if d["id"] == device)
+        self.assertEqual((dev["label"], dev["person"]), ("iPhone · Safari", "Blake"))
+        # everyone's history feed doesn't expose devices or addresses
+        status, _, body = self.request("GET", "/api/plan", headers=h)
+        self.assertNotIn("device", json.loads(body)["history"][0])
+        self.assertNotIn("ip", json.loads(body)["history"][0])
+
+    def test_lockout_logged_once_per_window(self):
+        for _ in range(10):
+            self.request("POST", "/login", form="password=wrong")
+        for _ in range(5):
+            self.assertEqual(self.request("POST", "/login", form="password=jingle")[0], 429)
+        events = self.store.activity()["events"]
+        self.assertEqual(sum(e["kind"] == "signin-locked" for e in events), 1)
+        self.assertEqual(sum(e["kind"] == "signin-failed" for e in events), 10)
+
+    def test_forged_device_cookie_ignored(self):
+        cookie = self.sign_in()
+        auth = [c for c in cookie.split("; ") if c.startswith("xmas2026_auth=")][0]
+        status, headers, _ = self.request("GET", "/", headers={"Cookie": auth + "; xmas2026_device=<script>"})
+        self.assertEqual(status, 200)
+        self.assertRegex(headers["Set-Cookie"], r"xmas2026_device=[0-9a-f]{16};")
 
 
 class TestNoAdminPassword(ServerCase):

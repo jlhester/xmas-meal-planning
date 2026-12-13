@@ -24,6 +24,7 @@ import mimetypes
 import os
 import re
 import ipaddress
+import secrets
 import shutil
 import signal
 import sys
@@ -90,6 +91,21 @@ class LoginLimiter:
             self.fails[ip].append(now)
             self.all.append(now)
 ADMIN_COOKIE = "xmas2026_admin"
+# A random id per browser, set at sign-in, so the activity log can tell devices apart.
+DEVICE_COOKIE = "xmas2026_device"
+DEVICE_RE = re.compile(r"[0-9a-f]{16}")
+
+
+def device_label(ua):
+    """A short, human description of a browser from its User-Agent, e.g. "iPhone · Safari"."""
+    ua = ua or ""
+    os_name = next((name for key, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                                           ("CrOS", "Chromebook"), ("Windows", "Windows"), ("Macintosh", "Mac"),
+                                           ("Linux", "Linux")) if key in ua), "")
+    browser = next((name for key, name in (("Edg/", "Edge"), ("SamsungBrowser", "Samsung Internet"), ("Firefox/", "Firefox"),
+                                           ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome/", "Chrome"),
+                                           ("Safari/", "Safari"), ("curl/", "curl")) if key in ua), "")
+    return " · ".join(x for x in (os_name, browser) if x) or (ua[:40] or "unknown")
 MAX_BODY = 64 * 1024
 
 LOGIN_PAGE = """<!DOCTYPE html>
@@ -98,7 +114,8 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <body class="login"><form method="post" action="{base}/login" class="login-card">
 <h1>{title}</h1><p>Enter the family passphrase.</p>{error}
 <input type="password" name="password" autofocus required aria-label="Passphrase">
-<button class="btn primary" type="submit">Come in</button></form></body></html>"""
+<button class="btn primary" type="submit">Come in</button>
+<p class="notes">Sign-ins and changes are logged, so we can see who did what.</p></form></body></html>"""
 
 
 def normalise_base(base):
@@ -143,6 +160,7 @@ class App:
         # CLOUDFLARE_ONLY=1: serve only requests arriving from Cloudflare's edge (the domain is proxied), and take
         # the visitor's address from CF-Connecting-IP, which is trusted only on those requests.
         self.cloudflare_only = os.environ.get("CLOUDFLARE_ONLY") == "1"
+        self.lockout_logged = {}  # ip -> time a lockout was last written to the activity log
         override = os.environ.get("CLOUDFLARE_IPS", "")
         self.cloudflare_nets = parse_networks(override.split(",") if override else CLOUDFLARE_IPS)
         self.base = normalise_base(base_path)
@@ -179,7 +197,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         if os.environ.get("QUIET") != "1":
-            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+            sys.stderr.write("%s - %s\n" % (self._client_ip(), fmt % args))
+
+    def handle_one_request(self):
+        # A kept-alive connection (e.g. from Fly's proxy) can carry requests from different visitors.
+        self._minted_device = self._new_device = None
+        super().handle_one_request()
+
+    def log_request(self, code="-", size="-"):
+        if not urllib.parse.urlsplit(self.path).path.endswith("/api/health"):  # skip health checks and monitors
+            super().log_request(code, size)
 
     def _send(self, status, body=b"", ctype="application/json", headers=None):
         if isinstance(body, (dict, list)):
@@ -195,6 +222,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         for k, v in (headers or {}).items():
             self.send_header(k, v)
+        if getattr(self, "_new_device", None):
+            self.send_header("Set-Cookie", self._cookie(DEVICE_COOKIE, self._new_device, "Lax"))
+            self._new_device = None
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -238,6 +268,31 @@ class Handler(BaseHTTPRequestHandler):
         self._send(403, "Please use the site's main address.\n", "text/plain")
         return True
 
+    def _device(self):
+        """This browser's device id, minting one (sent with the response) if it has none."""
+        got = SimpleCookie(self.headers.get("Cookie", "")).get(DEVICE_COOKIE)
+        if got and DEVICE_RE.fullmatch(got.value):
+            return got.value
+        if not getattr(self, "_minted_device", None):
+            self._minted_device = self._new_device = secrets.token_hex(8)
+        return self._minted_device
+
+    def _audit(self, kind, person=None, detail="", device=None):
+        """Write to the activity log, and a line to the server log (Fly keeps those only briefly)."""
+        device = device or self._device()
+        ip = self._client_ip()
+        self.app.store.audit(kind, device, ip, person, detail)
+        if os.environ.get("QUIET") != "1":
+            sys.stderr.write(f"activity {kind} person={person or '-'} ip={ip} device={device} ({device_label(self.headers.get('User-Agent'))}){' ' + detail if detail else ''}\n")
+
+    def _seen(self, person=None):
+        """Note this device's visit; log a 'visit' the first time in a while. Returns the device's previous name."""
+        device = self._device()
+        previous, new_visit = self.app.store.touch_device(device, self.headers.get("User-Agent", ""), self._client_ip(), person)
+        if new_visit:
+            self._audit("visit", person or previous, device=device)
+        return previous
+
     def _cookie(self, name, value, samesite):
         secure = "; Secure" if self.app.cookie_secure else ""
         return f"{name}={value}; Path={self.app.base or '/'}; Max-Age={60 * 60 * 24 * COOKIE_DAYS}; HttpOnly; SameSite={samesite}{secure}"
@@ -262,12 +317,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(403, "Deleting is turned off: no ADMIN_PASSWORD is set on the server")
         wait = self._too_many()
         if wait:
+            self._audit_lockout()
             return self._error(429, f"Too many wrong passphrases. Try again in {wait} minute{'s' if wait > 1 else ''}")
         given = data.get("password") if isinstance(data.get("password"), str) else ""
+        person = urllib.parse.unquote(self.headers.get("X-Person") or "") or None
         if not hmac.compare_digest(given.encode(), self.app.admin_password.encode()):
             self.app.limiter.failed(self._client_ip())
+            self._audit("admin-failed", person)
             return self._error(403, "That admin passphrase didn't match")
+        self._audit("admin-unlock", person)
         self._send(200, {"ok": True}, headers={"Set-Cookie": self._cookie(ADMIN_COOKIE, self.app.admin_token, "Strict")})
+
+    def _audit_lockout(self):
+        """Log a lockout once per address per limiter window, so a bot hammering away can't flood the log."""
+        ip, at = self._client_ip(), time.monotonic()
+        if at - self.app.lockout_logged.get(ip, -1e9) > self.app.limiter.window:
+            self.app.lockout_logged[ip] = at
+            self._audit("signin-locked")
 
     def _authed(self):
         if not self.app.password:
@@ -320,7 +386,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(401, "Sign in first")
             return self._redirect(self.app.base + "/login")
         if path == "/":
+            self._seen()
             return self._static("index.html")
+        if path == "/api/activity":
+            if not self._is_admin():
+                return self._error(403, f"Only {config.ADMIN_PERSON} can see the activity log")
+            data = self.app.store.activity()
+            for d in data["devices"]:
+                d["label"] = device_label(d.pop("user_agent"))
+            return self._send(200, data)
         if path == "/api/plan":
             payload = self.app.plan_payload()
             payload["isAdmin"] = self._is_admin()
@@ -352,8 +426,12 @@ class Handler(BaseHTTPRequestHandler):
         store = self.app.store
         if method == "POST" and path == "/api/admin/login":
             return self._admin_login()
+        if method == "POST" and path == "/api/whoami":
+            return self._whoami()
+        store.set_context(self._device(), self._client_ip())
         try:
             person = self._person()
+            self._seen(person)
             ms = re.fullmatch(r"/api/steps/(\d+)/done", path)
             if method == "POST" and ms:
                 return self._send(200, store.set_step_done(int(ms.group(1)), bool(self._json().get("done")), person))
@@ -377,6 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, store.update_item(item_id, self._json(), person))
                 if method == "DELETE" and not action:
                     if not self._is_admin():
+                        self._audit("delete-refused", person, f"tried to delete dish #{item_id}")
                         return self._error(403, f"Only {config.ADMIN_PERSON} can delete dishes. Use \"Suggest removal\" instead")
                     store.delete_item(item_id, person)
                     return self._send(200, {"ok": True})
@@ -396,6 +475,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(409, str(e))
         except NotFound as e:
             return self._error(404, str(e))
+        finally:
+            store.set_context()
+
+    def _whoami(self):
+        """The page reports which name this device picked (or view-only); log it when it changes."""
+        try:
+            person = self._json().get("person")
+        except ValidationError as e:
+            return self._error(400, e.errors)
+        if person != "view-only" and person not in config.PEOPLE:
+            return self._error(400, "Unknown name")
+        previous = self._seen(person)
+        if previous != person:
+            self._audit("picked-name", person, f"was {previous}" if previous else "")
+        return self._send(200, {"ok": True})
 
     # ---------- pages ----------
 
@@ -415,12 +509,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect(self.app.base + "/")
         wait = self._too_many()
         if wait:
+            self._audit_lockout()
             return self._login_page(f"Too many wrong tries. Please wait {wait} minute{'s' if wait > 1 else ''} and try again.", 429)
         form = urllib.parse.parse_qs(self._body().decode(errors="replace"))
         given = (form.get("password") or [""])[0]
         if not hmac.compare_digest(given.encode(), self.app.password.encode()):
             self.app.limiter.failed(self._client_ip())
+            self._audit("signin-failed")
             return self._login_page("That passphrase didn't match.")
+        self._audit("signin")
+        self._seen()
         self._redirect(self.app.base + "/", {"Set-Cookie": self._cookie(COOKIE, self.app.token, "Lax")})
 
 

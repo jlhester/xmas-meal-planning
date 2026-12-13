@@ -66,6 +66,27 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Activity log for the admin: sign-ins, name picks, visits, refused actions. Changes themselves are in history
+-- (with device and ip). A device is one browser, identified by a random cookie set at sign-in.
+CREATE TABLE IF NOT EXISTS audit (
+    id     INTEGER PRIMARY KEY,
+    at     TEXT NOT NULL,
+    kind   TEXT NOT NULL,
+    device TEXT,
+    ip     TEXT,
+    person TEXT,
+    detail TEXT NOT NULL DEFAULT '',
+    history_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS devices (
+    id         TEXT PRIMARY KEY,
+    first_seen TEXT NOT NULL,
+    last_seen  TEXT NOT NULL,
+    last_visit TEXT,
+    user_agent TEXT NOT NULL DEFAULT '',
+    ip         TEXT,
+    person     TEXT
+);
 """
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -107,6 +128,15 @@ class Store:
             for col in ("done_by", "done_at"):
                 if col not in step_cols:
                     c.execute(f"ALTER TABLE steps ADD COLUMN {col} TEXT")
+            hist_cols = {r["name"] for r in c.execute("PRAGMA table_info(history)")}
+            for col in ("device", "ip"):
+                if col not in hist_cols:
+                    c.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT")
+            audit_cols = {r["name"] for r in c.execute("PRAGMA table_info(audit)")}
+            if "history_id" not in audit_cols:
+                c.execute("ALTER TABLE audit ADD COLUMN history_id INTEGER")
+        # Who is making the current request (set per request thread by the server), stamped on history rows.
+        self.ctx = threading.local()
 
     @contextmanager
     def _conn(self):
@@ -157,8 +187,52 @@ class Store:
             return [dict(r, restaurant=True) for r in rows]
 
     def history(self, limit=50):
+        """Recent changes for everyone to see (without device or address)."""
         with self._conn() as c:
-            return [dict(r) for r in c.execute("SELECT * FROM history ORDER BY id DESC LIMIT ?", (limit,))]
+            rows = c.execute("SELECT id, at, person, action, item_id, summary FROM history ORDER BY id DESC LIMIT ?", (limit,))
+            return [dict(r) for r in rows]
+
+    # ---------- activity log (admin only) ----------
+
+    def set_context(self, device=None, ip=None):
+        self.ctx.device, self.ctx.ip = device, ip
+
+    def audit(self, kind, device=None, ip=None, person=None, detail=""):
+        with self._write_lock, self._conn() as c:
+            c.execute("INSERT INTO audit (at, kind, device, ip, person, detail) VALUES (?, ?, ?, ?, ?, ?)",
+                      (now(), kind, device, ip, person, detail or ""))
+
+    def touch_device(self, device, user_agent="", ip=None, person=None, visit_gap_hours=6):
+        """Record that a device was seen. Returns (previous person, is_new_visit): a visit is the first sighting
+        after `visit_gap_hours` without one. `person` None leaves the stored name unchanged."""
+        at = now()
+        with self._write_lock, self._conn() as c:
+            row = c.execute("SELECT person, last_visit FROM devices WHERE id = ?", (device,)).fetchone()
+            if row is None:
+                c.execute("INSERT INTO devices (id, first_seen, last_seen, last_visit, user_agent, ip, person) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (device, at, at, at, (user_agent or "")[:300], ip, person))
+                return None, True
+            last_visit = row["last_visit"]
+            new_visit = not last_visit or (dt.datetime.fromisoformat(at) - dt.datetime.fromisoformat(last_visit)).total_seconds() > visit_gap_hours * 3600
+            c.execute("UPDATE devices SET last_seen = ?, ip = ?, user_agent = CASE WHEN ? != '' THEN ? ELSE user_agent END, "
+                      "person = COALESCE(?, person), last_visit = CASE WHEN ? THEN ? ELSE last_visit END WHERE id = ?",
+                      (at, ip, user_agent or "", (user_agent or "")[:300], person, new_visit, at, device))
+            return row["person"], new_visit
+
+    def activity(self, limit=500):
+        """Sign-ins, visits, name picks and changes, newest first, plus every device seen."""
+        with self._conn() as c:
+            # Changes are written to audit too (in the same transaction), so audit order is the true order.
+            # Changes from before the activity log existed come from history alone, after everything newer.
+            events = [dict(r) for r in c.execute(
+                "SELECT at, kind, device, ip, person, detail FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
+            if len(events) < limit:
+                events += [dict(r) for r in c.execute(
+                    "SELECT at, 'change' AS kind, device, ip, person, summary AS detail FROM history "
+                    "WHERE id NOT IN (SELECT history_id FROM audit WHERE history_id IS NOT NULL) "
+                    "ORDER BY id DESC LIMIT ?", (limit - len(events),))]
+            devices = [dict(r) for r in c.execute("SELECT * FROM devices ORDER BY last_seen DESC")]
+        return {"events": events, "devices": devices}
 
     @staticmethod
     def _item_row(r):
@@ -280,10 +354,13 @@ class Store:
     # ---------- writes ----------
 
     def _log(self, c, person, action, item_id, summary):
-        c.execute(
-            "INSERT INTO history (at, person, action, item_id, summary) VALUES (?, ?, ?, ?, ?)",
-            (now(), person, action, item_id, summary),
+        at, device, ip = now(), getattr(self.ctx, "device", None), getattr(self.ctx, "ip", None)
+        cur = c.execute(
+            "INSERT INTO history (at, person, action, item_id, summary, device, ip) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (at, person, action, item_id, summary, device, ip),
         )
+        c.execute("INSERT INTO audit (at, kind, device, ip, person, detail, history_id) VALUES (?, 'change', ?, ?, ?, ?, ?)",
+                  (at, device, ip, person, summary, cur.lastrowid))
 
     def _write_steps(self, c, item_id, steps, done=None):
         """Replace an item's steps. `done` maps old step id -> (done_by, done_at) to carry ticks over."""

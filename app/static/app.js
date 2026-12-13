@@ -13,6 +13,9 @@ const state = {
   filters: Object.assign({ view: "menu", who: "all", location: "all", day: "all" },
     JSON.parse(localStorage.getItem(LS.filters) || "{}")),
   editing: null,          // item id being edited, or null when adding
+  activity: null,         // /api/activity payload (admin only)
+  activityAt: 0,          // when it was last fetched
+  activityError: "",
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -125,7 +128,13 @@ function render() {
   renderHeader();
   const main = $("#main");
   const html = [renderAttention(), renderHousehold(), renderLegend()];
-  const view = state.filters.view;
+  const view = state.filters.view === "activity" && !isAdminPerson() ? "menu" : state.filters.view;
+  if (view === "activity") {
+    main.innerHTML = renderActivity();
+    renderHistory();
+    refreshActivity();
+    return;
+  }
   html.push(view === "schedule" ? renderSchedule() : view === "summary" ? renderSummary() : renderMenu());
   main.innerHTML = html.join("");
   renderHistory();
@@ -140,7 +149,9 @@ function renderHeader() {
     ? `<span class="avatar"${pc(state.role)}>${esc(state.role[0])}</span> Cooking as <b>${esc(state.role)}</b>`
     : `<span class="avatar">👀</span> View-only <span class="muted">· change</span>`;
   $("#add-dish").hidden = !isPerson();
-  $$("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.filters.view)));
+  $("#activity-tab").hidden = !isAdminPerson();
+  const shownView = state.filters.view === "activity" && !isAdminPerson() ? "menu" : state.filters.view;
+  $$("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === shownView)));
   $$("[data-who]").forEach((b) => {
     const who = state.filters.who;
     const pressed = b.dataset.who === who || (b.dataset.who === "mine" && isPerson() && who === `rc:${state.role}`);
@@ -469,6 +480,81 @@ function renderSchedule() {
   }).join("");
 }
 
+/* ---------- activity (admin only) ---------- */
+
+const ACTIVITY_LABELS = {
+  "signin": "Signed in",
+  "signin-failed": "Wrong site passphrase",
+  "signin-locked": "Locked out after too many wrong passphrases",
+  "admin-unlock": "Unlocked admin (deleting)",
+  "admin-failed": "Wrong admin passphrase",
+  "picked-name": "Picked name",
+  "visit": "Opened the site",
+  "delete-refused": "Tried to delete without admin",
+};
+const fmtTime = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** Fetch the activity log at most every 20 s while the view is open; ask for the admin passphrase if needed. */
+async function refreshActivity(force = false) {
+  if (refreshActivity.busy || (!force && Date.now() - state.activityAt < 20000)) return;
+  refreshActivity.busy = true;
+  try {
+    if (!(await ensureAdmin())) {
+      state.activityError = "The activity log needs the admin passphrase.";
+    } else {
+      state.activity = await api("GET", "api/activity");
+      state.activityError = "";
+    }
+  } catch (e) {
+    state.activityError = e.message;
+  } finally {
+    state.activityAt = Date.now();
+    refreshActivity.busy = false;
+  }
+  if (state.filters.view === "activity") $("#main").innerHTML = renderActivity();
+}
+
+function renderActivity() {
+  if (state.activityError) return `<p class="error-box">${esc(state.activityError)} <button class="btn tiny" type="button" data-action="activity-retry">Try again</button></p>`;
+  const a = state.activity;
+  if (!a) return `<p class="muted">Loading activity…</p>`;
+  const devices = Object.fromEntries(a.devices.map((d) => [d.id, d]));
+  const devName = (id) => {
+    const d = devices[id];
+    return id ? `${esc(d ? d.label : "unknown device")} <span class="muted">#${esc(id.slice(0, 4))}</span>` : `<span class="muted">—</span>`;
+  };
+  const showVisits = state.showVisits;
+  const events = a.events.filter((e) => showVisits || e.kind !== "visit");
+  const who = (name) => (name && cfg().personColors[name]
+    ? `<span class="rc"${pc(name)}>${esc(name)}</span>` : `<span class="muted">${esc(name || "—")}</span>`);
+  const what = (e) => {
+    if (e.kind === "change") return esc(e.detail);
+    const label = ACTIVITY_LABELS[e.kind] || e.kind;
+    return esc(label) + (e.detail ? ` <span class="muted">(${esc(e.detail)})</span>` : "");
+  };
+  return `
+    <section class="activity">
+      <h2>Devices <span class="muted">(${a.devices.length})</span></h2>
+      <p class="muted small">Each browser that signed in, with the name it last used. One person can have several devices.</p>
+      <div class="table-wrap"><table class="log">
+        <thead><tr><th>Device</th><th>Name</th><th>First seen</th><th>Last seen</th><th>Address</th></tr></thead>
+        <tbody>${a.devices.map((d) => `<tr><td class="dev">${devName(d.id)}</td><td>${who(d.person)}</td><td>${esc(fmtTime(d.first_seen))}</td><td>${esc(fmtTime(d.last_seen))}</td><td class="mono">${esc(d.ip || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No devices yet.</td></tr>`}</tbody>
+      </table></div>
+      <h2>Activity</h2>
+      <label class="small"><input type="checkbox" data-action="toggle-visits"${showVisits ? " checked" : ""}> Show visits</label>
+      <div class="table-wrap"><table class="log">
+        <thead><tr><th>When</th><th>Name</th><th>What</th><th>Device</th><th>Address</th></tr></thead>
+        <tbody>${events.map((e) => `<tr class="k-${esc(e.kind)}"><td class="when">${esc(fmtTime(e.at))}</td><td>${who(e.person)}</td><td>${what(e)}</td><td class="dev">${devName(e.device)}</td><td class="mono">${esc(e.ip || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nothing yet.</td></tr>`}</tbody>
+      </table></div>
+      <p class="muted small">Names are whatever each device picked; the passphrase is shared, so this shows which device did what, not proof of who.</p>
+    </section>`;
+}
+
+/** Tell the server which name this device is using, so the activity log can show it. */
+function reportRole() {
+  if (state.role) api("POST", "api/whoami", { person: state.role }).catch(() => {});
+}
+
 function renderHistory() {
   const list = $("#history-list");
   const hist = state.data.history;
@@ -488,6 +574,7 @@ function openRoleDialog() {
 function setRole(role) {
   state.role = role;
   localStorage.setItem(LS.role, role);
+  reportRole();
   if (!isPerson() && state.filters.who === "mine") setFilter("who", "all");
   $("#role-dialog").close();
   render();
@@ -789,7 +876,14 @@ document.addEventListener("click", (ev) => {
   const roleBtn = ev.target.closest("[data-role]");
   if (roleBtn) return setRole(roleBtn.dataset.role);
   const viewBtn = ev.target.closest("[data-view]");
-  if (viewBtn) return setFilter("view", viewBtn.dataset.view);
+  if (viewBtn) {
+    if (viewBtn.dataset.view === "activity") state.activityAt = 0;
+    return setFilter("view", viewBtn.dataset.view);
+  }
+  if (ev.target.closest('[data-action="activity-retry"]')) {
+    state.activityError = "";
+    return refreshActivity(true);
+  }
   const cookChip = ev.target.closest("[data-cook]");
   if (cookChip) {
     const current = state.filters.who === "mine" ? `rc:${state.role}` : state.filters.who;
@@ -824,6 +918,12 @@ document.addEventListener("click", (ev) => {
 });
 
 $("#filter-cook").addEventListener("change", (e) => setFilter("who", e.target.value));
+$("#main").addEventListener("change", (e) => {
+  if (e.target.matches('[data-action="toggle-visits"]')) {
+    state.showVisits = e.target.checked;
+    $("#main").innerHTML = renderActivity();
+  }
+});
 $("#filter-location").addEventListener("change", (e) => setFilter("location", e.target.value));
 $("#filter-day").addEventListener("change", (e) => setFilter("day", e.target.value));
 $("#item-form").addEventListener("submit", submitItem);
@@ -834,9 +934,23 @@ $("#meal-form").addEventListener("submit", (ev) => { ev.preventDefault(); saveMe
 // The role picker can't be dismissed until someone picks.
 $("#role-dialog").addEventListener("cancel", (e) => { if (!state.role) e.preventDefault(); });
 
+/* Keep sticky day headings just below the header (which is only sticky on wider screens). */
+function syncStickyTop() {
+  const header = $(".site-header");
+  const sticky = getComputedStyle(header).position === "sticky";
+  document.documentElement.style.setProperty("--sticky-top", `${sticky ? header.offsetHeight : 0}px`);
+}
+new ResizeObserver(syncStickyTop).observe($(".site-header"));
+window.addEventListener("resize", syncStickyTop);
+syncStickyTop();
+
 setInterval(() => {
   if (document.visibilityState === "visible" && !$("dialog[open]")) load();
 }, REFRESH_MS);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !$("dialog[open]")) load(); });
 
-load().then(() => { if (state.data && !state.role) openRoleDialog(); });
+load().then(() => {
+  if (!state.data) return;
+  if (state.role) reportRole();
+  else openRoleDialog();
+});
