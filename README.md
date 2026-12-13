@@ -94,7 +94,7 @@ fly apps create xmas-meal-planner-2026                # name must be unique on F
 fly volumes create xmas_data -r dfw -s 1 -a xmas-meal-planner-2026
 fly secrets set SITE_PASSWORD='…' ADMIN_PASSWORD='…'   # type these yourself; never commit them
 deploy/snapshot-db.sh /path/to/current/xmas.db   # optional: start from existing data instead of the seed
-fly deploy
+fly deploy --ha=false                         # one machine only (SQLite)
 ```
 **Do the first deploy from a checkout that has `app/family.json`** (and `app/seed.json` or `app/initial.db`):
 `fly deploy` uploads the local folder, private files included. `REQUIRE_FAMILY=1` makes the app refuse to start
@@ -106,7 +106,7 @@ Custom domain (`christmas2026.<domain>`, DNS at Cloudflare): `fly certs add chri
 the DNS records it prints in Cloudflare as **DNS only** (grey cloud). The specific record overrides the
 `*` wildcard that points at the tailnet. `fly certs show christmas2026.<domain>` shows when the certificate is ready.
 
-Updating: `fly deploy`. Data stays on the volume (`initial.db` is only used when the volume has no DB yet).
+Updating: `fly deploy --ha=false`. Data stays on the volume (`initial.db` is only used when the volume has no DB yet).
 Backups: Fly keeps daily volume snapshots (`fly volumes snapshots list`); `deploy/backup-from-fly.sh` pulls a
 consistent copy to `./backups/`. Monitoring: an Uptime Kuma HTTP monitor on `/api/health` (no passphrase needed).
 After the holidays: `fly scale count 0` (keeps the volume) or `fly apps destroy` (deletes everything; back up first).

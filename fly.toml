@@ -1,4 +1,4 @@
-# Fly.io config for the Christmas 2026 meal planner. Deploy: fly deploy
+# Fly.io config for the Christmas 2026 meal planner. Deploy: fly deploy --ha=false
 # Secrets (set once, never in this file): fly secrets set SITE_PASSWORD=... ADMIN_PASSWORD=...
 app = "xmas-meal-planner-2026"          # must be unique across Fly; change if taken
 primary_region = "dfw"            # Dallas
@@ -27,6 +27,11 @@ primary_region = "dfw"            # Dallas
   auto_stop_machines = "stop"     # sleeps when idle (wakes in ~1 s on the next visit)
   auto_start_machines = true
   min_machines_running = 0
+  # Cost/abuse guard: at most 100 requests in flight; past 50 Fly starts queueing (one machine only).
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
   [[http_service.checks]]
     grace_period = "10s"
     interval = "30s"
@@ -34,7 +39,9 @@ primary_region = "dfw"            # Dallas
     path = "/api/health"
     timeout = "5s"
 
-# One small machine is plenty; SQLite needs exactly one (never scale past 1).
+# One small machine is plenty; SQLite needs exactly one (never scale past 1). Deploy with --ha=false so
+# Fly doesn't add a standby. Cost notes: use the free shared IPv4 (fly ips list: no dedicated "v4");
+# after the holidays, fly scale count 0 (keeps data) or fly apps destroy.
 [[vm]]
   size = "shared-cpu-1x"
   memory = "256mb"
