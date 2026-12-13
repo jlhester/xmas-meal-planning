@@ -1,0 +1,7 @@
+data/
+tests/
+*.md
+**/__pycache__
+fly.toml
+deploy/*
+!deploy/entrypoint.sh

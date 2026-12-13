@@ -1,0 +1,11 @@
+# Private family data: never commit (see README, "Your family's data")
+app/family.json
+app/seed.json
+app/initial.db
+NOTES.private.md
+backups/
+data/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/

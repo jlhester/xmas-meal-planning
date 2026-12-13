@@ -1,0 +1,26 @@
+# Add under `services:` in the homeserver stack (~/nixos-config/docker/docker-compose.yml).
+# Build context: copy or clone this project to ~/xmas-meal-planning on the homeserver first.
+  xmas2026:
+    build: /path/to/xmas-meal-planning
+    image: xmas2026:latest
+    container_name: xmas2026
+    restart: unless-stopped
+    user: "1000:100"
+    environment:
+      - SITE_PASSWORD=${XMAS2026_PASSWORD}   # set in docker/.env; leave empty to disable
+      - ADMIN_PASSWORD=${XMAS2026_ADMIN_PASSWORD}   # only the admin knows this; needed to delete dishes
+      # - BASE_PATH=/christmas2026           # only when served under a path prefix
+    volumes:
+      - /srv/appdata/xmas2026:/data          # local SSD (never put SQLite on NFS)
+    # No `ports:` needed: NPM and cloudflared reach it as http://xmas2026:8025 on the stack network.
+
+  # Public access for family who aren't on Tailscale (see README, option B).
+  cloudflared-xmas:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared-xmas
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${XMAS2026_TUNNEL_TOKEN}
+    depends_on:
+      - xmas2026

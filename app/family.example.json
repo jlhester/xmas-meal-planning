@@ -1,0 +1,25 @@
+{
+  "title": "Holiday meal plan",
+  "subtitle": "Example family · 22–25 December",
+  "admin": "Avery",
+  "people": ["Avery", "Blake", "Casey", "Devon", "Emery", "Finley", "Gray", "Harper", "Indy"],
+  "locations": ["Main house", "Next door"],
+  "allergens": [
+    {"id": "egg", "label": "Egg"},
+    {"id": "peanut", "label": "Peanut"},
+    {"id": "tree-nut", "label": "Tree nuts"},
+    {"id": "almond", "label": "Almond"},
+    {"id": "dairy", "label": "Dairy"},
+    {"id": "gluten", "label": "Gluten"},
+    {"id": "sesame", "label": "Sesame"},
+    {"id": "citrus", "label": "Citrus"}
+  ],
+  "household": {
+    "headcount": "6 adults, 3 kids",
+    "host": "Hosting at the main house",
+    "arrivals": ["Emery and Rowan arrive 12/17", "Gray, Harper and Indy arrive around 12/22"],
+    "allergies": ["Egg", "Peanut"],
+    "avoid": ["Almonds (Grandpa)", "Citrus (Finley)"],
+    "allergyNote": "Example data: replace with your own in app/family.json."
+  }
+}

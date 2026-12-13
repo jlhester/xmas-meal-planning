@@ -1,0 +1,40 @@
+# Fly.io config for the Christmas 2026 meal planner. Deploy: fly deploy
+# Secrets (set once, never in this file): fly secrets set SITE_PASSWORD=... ADMIN_PASSWORD=...
+app = "xmas-meal-planner-2026"          # must be unique across Fly; change if taken
+primary_region = "dfw"            # Dallas
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DB_PATH = "/data/xmas.db"
+  PORT = "8025"
+  COOKIE_SECURE = "1"
+  # Real client IP for login rate limiting. If the domain is later proxied by Cloudflare (orange cloud,
+  # e.g. for Cloudflare Access), change this to CF-Connecting-IP.
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  # Never start on the committed example family/menu: needs app/family.json (first deploy) or the DB copy.
+  REQUIRE_FAMILY = "1"
+
+# SQLite lives on this volume; Fly snapshots it daily. Create once: fly volumes create xmas_data -r dfw -s 1
+[mounts]
+  source = "xmas_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8025
+  force_https = true
+  auto_stop_machines = "stop"     # sleeps when idle (wakes in ~1 s on the next visit)
+  auto_start_machines = true
+  min_machines_running = 0
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
+
+# One small machine is plenty; SQLite needs exactly one (never scale past 1).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

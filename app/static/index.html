@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meal plan</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <div class="brand">
+        <h1 id="site-title">Meal plan</h1>
+        <p class="sub" id="site-subtitle"></p>
+      </div>
+      <div class="header-actions">
+        <button class="role-chip" id="role-chip" data-action="choose-role" type="button"></button>
+        <button class="btn primary" id="add-dish" data-action="add-item" type="button">+ Add dish</button>
+      </div>
+    </div>
+    <nav class="wrap toolbar" aria-label="Views and filters">
+      <div class="seg" role="tablist" aria-label="View">
+        <button type="button" role="tab" data-view="menu">Menu</button>
+        <button type="button" role="tab" data-view="summary">Summary</button>
+        <button type="button" role="tab" data-view="schedule">Prep schedule</button>
+      </div>
+      <div class="seg" aria-label="Whose dishes">
+        <button type="button" data-who="all">Everything</button>
+        <button type="button" data-who="mine">Mine</button>
+        <button type="button" data-who="unclaimed">Unclaimed</button>
+      </div>
+      <label class="select-label">Cook
+        <select id="filter-cook"></select>
+      </label>
+      <label class="select-label">Prep location
+        <select id="filter-location"></select>
+      </label>
+      <label class="select-label">Day
+        <select id="filter-day"></select>
+      </label>
+    </nav>
+  </header>
+
+  <main class="wrap" id="main">
+    <p class="loading">Loading the menu…</p>
+  </main>
+
+  <footer class="wrap site-footer">
+    <details id="history">
+      <summary>Recent changes</summary>
+      <ol id="history-list"></ol>
+    </details>
+  </footer>
+
+  <dialog id="role-dialog" aria-labelledby="role-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="role-title">Who are you?</h2>
+      <p class="muted">Pick your name to claim and add dishes, or browse without changing anything.</p>
+      <div class="role-grid" id="role-grid"></div>
+      <button type="button" class="btn ghost wide" data-role="view-only">Just looking (view-only)</button>
+    </form>
+  </dialog>
+
+  <dialog id="item-dialog" aria-labelledby="item-title">
+    <form id="item-form" class="dialog-body" novalidate>
+      <h2 id="item-title">Add a dish</h2>
+      <ul class="form-errors" id="form-errors" hidden></ul>
+      <label class="field">Name of the dish
+        <input name="name" required maxlength="120" autocomplete="off">
+      </label>
+      <div class="field-row">
+        <label class="field">Served on
+          <select name="serve_date" required></select>
+        </label>
+        <label class="field">Meal
+          <select name="meal" required></select>
+        </label>
+        <label class="field">Category
+          <select name="category" required></select>
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">Responsible cook
+          <select name="rc"></select>
+        </label>
+        <label class="field grow">Recipe link (optional)
+          <input name="recipe_url" type="url" placeholder="https://…">
+        </label>
+      </div>
+      <label class="field">Notes (optional)
+        <textarea name="notes" rows="2" maxlength="2000"></textarea>
+      </label>
+      <fieldset class="checks">
+        <legend>Counts as</legend>
+        <div id="tag-checks"></div>
+      </fieldset>
+      <fieldset class="checks">
+        <legend>Allergen flags</legend>
+        <div id="allergen-checks"></div>
+      </fieldset>
+      <fieldset class="steps">
+        <legend>Prep steps <span class="muted">(at least one: when and where it gets made)</span></legend>
+        <div id="step-list"></div>
+        <button type="button" class="btn ghost small" data-action="add-step">+ Add another prep step</button>
+      </fieldset>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger ghost" data-action="delete-item" id="delete-item">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save dish</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="meal-dialog" aria-labelledby="meal-title">
+    <form id="meal-form" class="dialog-body" novalidate>
+      <h2 id="meal-title">Eating out</h2>
+      <p class="muted" id="meal-sub"></p>
+      <ul class="form-errors" id="meal-errors" hidden></ul>
+      <label class="field">Restaurant (optional) <input name="place" maxlength="120" placeholder="Not decided yet"></label>
+      <label class="field">Time (optional) <input name="time" maxlength="60" placeholder="e.g. 6:30 pm reservation"></label>
+      <label class="field">Notes (optional) <textarea name="notes" rows="2" maxlength="500" placeholder="Who's driving, reservation name, kids' menu…"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" data-action="cook-at-home" id="cook-at-home">Cook at home instead</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="removal-dialog" aria-labelledby="removal-title">
+    <form id="removal-form" class="dialog-body" novalidate>
+      <h2 id="removal-title">Suggest removing this dish?</h2>
+      <p class="muted" id="removal-sub"></p>
+      <ul class="form-errors" id="removal-errors" hidden></ul>
+      <label class="field">Why? (optional) <input name="reason" maxlength="300" placeholder="e.g. too much food already, duplicates the tart"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Suggest removal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="admin-dialog" aria-labelledby="admin-title">
+    <form id="admin-form" class="dialog-body" novalidate>
+      <h2 id="admin-title">Admin passphrase</h2>
+      <p class="muted">Deleting dishes needs the admin passphrase. You only need to enter it once on this device.</p>
+      <ul class="form-errors" id="admin-errors" hidden></ul>
+      <label class="field">Passphrase <input name="password" type="password" autocomplete="current-password" required></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Unlock</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="day-dialog" aria-labelledby="day-title">
+    <form id="day-form" class="dialog-body" novalidate>
+      <h2 id="day-title">Add a day</h2>
+      <ul class="form-errors" id="day-errors" hidden></ul>
+      <label class="field">Date <input name="date" type="date" required value="2026-12-26"></label>
+      <label class="field">Label (optional) <input name="label" maxlength="60" placeholder="Boxing Day"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Add day</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="step-template">
+    <div class="step-row">
+      <label class="field">Date <input type="date" data-k="date" required></label>
+      <label class="field">When
+        <select data-k="time_of_day"></select>
+      </label>
+      <label class="field">Where
+        <select data-k="location"></select>
+      </label>
+      <label class="field grow">What (optional)<input data-k="description" maxlength="300" placeholder="e.g. Bake crust"></label>
+      <label class="field num">Oven min <input type="number" data-k="oven_minutes" min="1" max="1440" inputmode="numeric"></label>
+      <label class="field num">Oven °F <input type="number" data-k="oven_temp_f" min="100" max="600" inputmode="numeric"></label>
+      <button type="button" class="icon-btn" data-action="remove-step" aria-label="Remove this prep step">✕</button>
+    </div>
+  </template>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="static/app.js"></script>
+</body>
+</html>

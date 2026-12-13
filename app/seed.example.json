@@ -1,0 +1,588 @@
+{
+  "days": [
+    {
+      "date": "2026-12-22",
+      "label": "Cookie & bread day"
+    },
+    {
+      "date": "2026-12-23",
+      "label": "Decorating day"
+    },
+    {
+      "date": "2026-12-24",
+      "label": "Christmas Eve"
+    },
+    {
+      "date": "2026-12-25",
+      "label": "Christmas Day"
+    }
+  ],
+  "restaurants": [
+    {
+      "date": "2026-12-22",
+      "meal": "brunch"
+    },
+    {
+      "date": "2026-12-22",
+      "meal": "dinner"
+    },
+    {
+      "date": "2026-12-23",
+      "meal": "brunch"
+    },
+    {
+      "date": "2026-12-23",
+      "meal": "dinner"
+    }
+  ],
+  "items": [
+    {
+      "name": "Christmas sugar cookies",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Avery",
+      "recipe_url": "https://mommyshomecooking.com/eggless-sugar-cookies/",
+      "notes": "Bake with Blake. Eggless recipe. Also decorating sugar-cone Christmas trees with Rowan.",
+      "steps": [
+        {
+          "date": "2026-12-22",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Bake sugar cookies (Avery and Blake)"
+        },
+        {
+          "date": "2026-12-23",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Make buttercream: https://sallysbakingaddiction.com/vanilla-buttercream/"
+        },
+        {
+          "date": "2026-12-23",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Decorate cookies and ice-cream-cone trees with Rowan (everyone). Needs the kitchen table and counter space"
+        }
+      ]
+    },
+    {
+      "name": "Sourdough loaves (2 white)",
+      "serve_date": "2026-12-24",
+      "meal": "brunch",
+      "category": "side",
+      "rc": "Avery",
+      "notes": "One for brunch; the other is spare for dinner or the 25th.",
+      "steps": [
+        {
+          "date": "2026-12-22",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Start all 3 sourdough loaves (2 white, 1 whole wheat)"
+        },
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Bake 2 loaves",
+          "oven_minutes": 120
+        }
+      ]
+    },
+    {
+      "name": "Pancakes",
+      "serve_date": "2026-12-24",
+      "meal": "brunch",
+      "category": "main",
+      "rc": "Avery",
+      "allergens": [
+        "egg"
+      ],
+      "notes": "Make a ton and freeze. Check that Rowan likes them first. Most pancake recipes have egg: check the recipe.",
+      "steps": [
+        {
+          "date": "2026-12-22",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Make a big batch and freeze"
+        },
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Defrost"
+        }
+      ]
+    },
+    {
+      "name": "Toffee",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Gray",
+      "allergens": [
+        "almond"
+      ],
+      "notes": "Many toffee recipes use almonds: check the recipe (Grandpa avoids almonds). Location to confirm.",
+      "steps": [
+        {
+          "date": "2026-12-23",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Make toffee. Needs stove and counter space"
+        }
+      ]
+    },
+    {
+      "name": "Pralines",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Gray",
+      "notes": "Location to confirm.",
+      "steps": [
+        {
+          "date": "2026-12-23",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Make pralines. Needs stove and counter space"
+        }
+      ]
+    },
+    {
+      "name": "Coconut pie",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Blake",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Bake coconut pie"
+        }
+      ]
+    },
+    {
+      "name": "Cranberry curd tart",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Avery",
+      "recipe_url": "https://mommyshomecooking.com/eggless-cranberry-curd-tart/",
+      "notes": "Eggless recipe.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Make cranberry tart"
+        }
+      ]
+    },
+    {
+      "name": "Lemon bars",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "dessert",
+      "rc": "Blake",
+      "allergens": [
+        "citrus",
+        "egg"
+      ],
+      "notes": "The note lists Blake under 24th prep but Avery under 25th desserts: confirm who. Lemon bar fillings are usually egg-based.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Crust 20 min, then filling 20 min",
+          "oven_minutes": 40
+        }
+      ]
+    },
+    {
+      "name": "Rosemary butter",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "rc": "Avery",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Make rosemary butter"
+        }
+      ]
+    },
+    {
+      "name": "Chips and queso",
+      "serve_date": "2026-12-24",
+      "meal": "brunch",
+      "category": "snack",
+      "rc": "Emery",
+      "notes": "Keep warm in the medium slow cooker. Leftovers go to dinner.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Charcuterie board",
+      "serve_date": "2026-12-24",
+      "meal": "brunch",
+      "category": "snack",
+      "notes": "Could order from the cheese shop or make it ourselves.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Assemble (or pick up from the cheese shop)"
+        }
+      ]
+    },
+    {
+      "name": "Coquito",
+      "serve_date": "2026-12-24",
+      "meal": "brunch",
+      "category": "drink",
+      "rc": "Avery",
+      "notes": "Prep date is a guess: it is best chilled overnight. Some recipes add egg yolk, so use an eggless one.",
+      "steps": [
+        {
+          "date": "2026-12-23",
+          "time_of_day": "evening",
+          "location": "Main house",
+          "description": "Blend and chill overnight"
+        }
+      ]
+    },
+    {
+      "name": "Chips and queso (brunch leftovers)",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "snack",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "evening",
+          "location": "Main house",
+          "description": "Reheat morning leftovers"
+        }
+      ]
+    },
+    {
+      "name": "Tortillas",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "side",
+      "rc": "Avery",
+      "notes": "Grandma's recipe. Maybe with Emery.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Make tortillas"
+        }
+      ]
+    },
+    {
+      "name": "Refried beans",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "side",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Grated cheese",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "side",
+      "notes": "Could use the food processor.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Chorizo",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "main",
+      "notes": "Turkey or pork. We already have the spice.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Guacamole",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "side",
+      "tags": [
+        "vegetable"
+      ],
+      "allergens": [
+        "citrus"
+      ],
+      "notes": "Guacamole usually has lime juice: make a citrus-free bowl for Finley or skip the lime.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "evening",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Smoothies",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "drink",
+      "tags": [
+        "fruit"
+      ],
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "evening",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Mango salsa",
+      "serve_date": "2026-12-24",
+      "meal": "dinner",
+      "category": "side",
+      "tags": [
+        "fruit"
+      ],
+      "allergens": [
+        "citrus"
+      ],
+      "notes": "Red onion, defrosted mango, lime juice, jalapeño.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Cinnamon rolls",
+      "serve_date": "2026-12-25",
+      "meal": "brunch",
+      "category": "main",
+      "rc": "Blake",
+      "notes": "From a tube is fine.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Bake"
+        }
+      ]
+    },
+    {
+      "name": "Pigs in a blanket",
+      "serve_date": "2026-12-25",
+      "meal": "brunch",
+      "category": "main",
+      "notes": "Make a ton: people like these. Could make ahead.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Assemble and bake"
+        }
+      ]
+    },
+    {
+      "name": "Hot chocolate",
+      "serve_date": "2026-12-25",
+      "meal": "brunch",
+      "category": "drink",
+      "rc": "Avery",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Coquito",
+      "serve_date": "2026-12-25",
+      "meal": "brunch",
+      "category": "drink",
+      "notes": "Leftovers from the 24th, or a second batch.",
+      "steps": [
+        {
+          "date": "2026-12-24",
+          "time_of_day": "evening",
+          "location": "Main house",
+          "description": "Make a second batch if needed and chill overnight"
+        }
+      ]
+    },
+    {
+      "name": "Brisket",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "main",
+      "rc": "Blake",
+      "notes": "From the BBQ place. Confirm pickup date and reheating instructions.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": "Reheat"
+        }
+      ]
+    },
+    {
+      "name": "Prime rib",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "main",
+      "rc": "Blake",
+      "notes": "From the BBQ place. Confirm pickup date and reheating instructions.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": "Reheat"
+        }
+      ]
+    },
+    {
+      "name": "Horseradish dip",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "rc": "Blake",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Apple butter",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "rc": "Avery",
+      "notes": "Store-bought (the grocery store).",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "anytime",
+          "location": "Main house",
+          "description": "Buy at the grocery store beforehand; set out"
+        }
+      ]
+    },
+    {
+      "name": "Sourdough bread (whole wheat)",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "rc": "Avery",
+      "notes": "Dough started 12/22 with the other loaves. Bake only if needed.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "morning",
+          "location": "Main house",
+          "description": "Bake once the cinnamon rolls are out",
+          "oven_minutes": 120
+        }
+      ]
+    },
+    {
+      "name": "Crescent rolls",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "afternoon",
+          "location": "Next door",
+          "description": "Bake"
+        }
+      ]
+    },
+    {
+      "name": "Brussels sprouts",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "tags": [
+        "vegetable"
+      ],
+      "notes": "Find a good-sounding recipe.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Roasted potatoes",
+      "serve_date": "2026-12-25",
+      "meal": "dinner",
+      "category": "side",
+      "notes": "Find a good-sounding recipe or ask Grandma.",
+      "steps": [
+        {
+          "date": "2026-12-25",
+          "time_of_day": "afternoon",
+          "location": "Main house",
+          "description": "Roast"
+        }
+      ]
+    }
+  ]
+}
