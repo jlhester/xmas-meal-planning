@@ -10,6 +10,7 @@ Environment:
   FAMILY_FILE    family config (people, admin, houses, allergens, title); default app/family.json, saved into the DB
   SEED_FILE      starting menu for an empty DB; default app/seed.json
   REQUIRE_FAMILY 1 = refuse to start on example data (set in production)
+  CLOUDFLARE_ONLY 1 = only serve requests from Cloudflare's edge; visitor IP from CF-Connecting-IP
   COOKIE_SECURE  1 = mark cookies Secure (HTTPS only); set this on any public deployment
   CLIENT_IP_HEADER  header holding the real client IP behind a proxy, for login rate limiting
                  (Fly-Client-IP on Fly.io, CF-Connecting-IP behind Cloudflare); unset = socket address
@@ -22,6 +23,7 @@ import json
 import mimetypes
 import os
 import re
+import ipaddress
 import shutil
 import signal
 import sys
@@ -106,12 +108,43 @@ def normalise_base(base):
     return base
 
 
+# Cloudflare's published edge ranges (https://www.cloudflare.com/ips/, fetched 2026-12-13). They change rarely;
+# CLOUDFLARE_IPS (comma-separated CIDRs) overrides the list without a code change.
+CLOUDFLARE_IPS = """
+173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20
+188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13
+131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29
+2c0f:f248::/32
+""".split()
+# Reachable without coming through Cloudflare (Fly's own health checks, monitors).
+CLOUDFLARE_EXEMPT = {"/api/health", "/robots.txt"}
+
+
+def parse_networks(cidrs):
+    return [ipaddress.ip_network(c.strip()) for c in cidrs if c.strip()]
+
+
+def in_networks(ip, networks):
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if addr.version == 6 and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return any(addr in n for n in networks)
+
+
 class App:
     def __init__(self, store, base_path="", password="", admin_password=""):
         self.store = store
         self.limiter = LoginLimiter()
         self.cookie_secure = os.environ.get("COOKIE_SECURE") == "1"
         self.ip_header = os.environ.get("CLIENT_IP_HEADER", "")
+        # CLOUDFLARE_ONLY=1: serve only requests arriving from Cloudflare's edge (the domain is proxied), and take
+        # the visitor's address from CF-Connecting-IP, which is trusted only on those requests.
+        self.cloudflare_only = os.environ.get("CLOUDFLARE_ONLY") == "1"
+        override = os.environ.get("CLOUDFLARE_IPS", "")
+        self.cloudflare_nets = parse_networks(override.split(",") if override else CLOUDFLARE_IPS)
         self.base = normalise_base(base_path)
         self.password = password or ""
         self.token = hmac.new(self.password.encode(), b"christmas-2026", hashlib.sha256).hexdigest() if self.password else ""
@@ -156,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/json", "application/javascript")) else ""))
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "private, no-cache")  # never cached by Cloudflare or other proxies
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in SECURITY_HEADERS.items():
             self.send_header(k, v)
@@ -185,8 +218,25 @@ class Handler(BaseHTTPRequestHandler):
                 path = path[len(base):]
         return path or "/"
 
-    def _client_ip(self):
+    def _peer_ip(self):
+        """The address that connected to us: the host's real-client header (Fly-Client-IP on Fly), else the socket."""
         return (self.app.ip_header and self.headers.get(self.app.ip_header, "").strip()) or self.client_address[0]
+
+    def _from_cloudflare(self):
+        return in_networks(self._peer_ip(), self.app.cloudflare_nets)
+
+    def _client_ip(self):
+        """The visitor's address, for login rate limiting. CF-Connecting-IP only counts on requests from Cloudflare."""
+        if self.app.cloudflare_only and self._from_cloudflare():
+            return self.headers.get("CF-Connecting-IP", "").strip() or self._peer_ip()
+        return self._peer_ip()
+
+    def _blocked_direct(self, path):
+        """In CLOUDFLARE_ONLY mode, refuse requests that bypass Cloudflare (e.g. the fly.dev address)."""
+        if not self.app.cloudflare_only or path in CLOUDFLARE_EXEMPT or self._from_cloudflare():
+            return False
+        self._send(403, "Please use the site's main address.\n", "text/plain")
+        return True
 
     def _cookie(self, name, value, samesite):
         secure = "; Secure" if self.app.cookie_secure else ""
@@ -253,6 +303,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self._path()
+        if self._blocked_direct(path):
+            return
         if path is None:
             return self._redirect(self.app.base + "/")
         if path == "/api/health":
@@ -278,15 +330,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self._path()
+        if self._blocked_direct(path):
+            return
         if path == "/login":
             return self._login()
         self._write("POST", path)
 
     def do_PUT(self):
-        self._write("PUT", self._path())
+        if not self._blocked_direct(self._path()):
+            self._write("PUT", self._path())
 
     def do_DELETE(self):
-        self._write("DELETE", self._path())
+        if not self._blocked_direct(self._path()):
+            self._write("DELETE", self._path())
 
     def _write(self, method, path):
         if path is None or not path.startswith("/api/"):
@@ -406,10 +462,12 @@ def load_family(store, require=False):
     print(f"Family config from {source}{' (EXAMPLE DATA)' if is_example and source == path.name else ''}", file=sys.stderr)
 
 
-def open_store(db_path, initial_db=HERE / "initial.db", require_family=False):
+def open_store(db_path, initial_db=None, require_family=False):
     """Open the database. On first start (no DB file yet) copy initial.db if one was shipped with the app
     (a snapshot of earlier data, made with deploy/snapshot-db.sh); otherwise seed from seed.json
     (or SEED_FILE, else the committed seed.example.json)."""
+    if initial_db is None:
+        initial_db = os.environ.get("INITIAL_DB") or HERE / "initial.db"
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     if not Path(db_path).exists() and Path(initial_db).is_file():
         shutil.copyfile(initial_db, db_path)

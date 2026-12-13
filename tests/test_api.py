@@ -15,6 +15,7 @@ os.environ["QUIET"] = "1"
 _APP = Path(__file__).resolve().parent.parent / "app"
 os.environ["FAMILY_FILE"] = str(_APP / "family.example.json")
 os.environ["SEED_FILE"] = str(_APP / "seed.example.json")
+os.environ["INITIAL_DB"] = str(_APP / "no-such-initial.db")  # never start tests from a private snapshot
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import plan  # noqa: E402
@@ -310,6 +311,46 @@ class TestHardening(ServerCase):
             self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": "198.51.100.7"})[0], 303)
         finally:
             del os.environ["CLIENT_IP_HEADER"]
+
+    def cloudflare_mode(self):
+        app = self.srv.RequestHandlerClass.app
+        app.ip_header, app.cloudflare_only = "Fly-Client-IP", True
+
+    def test_cloudflare_only_refuses_direct_requests(self):
+        self.cloudflare_mode()
+        cf = {"Fly-Client-IP": "104.16.1.2", "CF-Connecting-IP": "203.0.113.9"}
+        for headers in ({"Fly-Client-IP": "203.0.113.9"}, {"Fly-Client-IP": "203.0.113.9", "CF-Connecting-IP": "1.2.3.4"}, {}):
+            req = urllib.request.Request(self.root + "/login", headers=headers)
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 403, headers)
+            e.exception.close()
+        self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": "203.0.113.9"})[0], 403)
+        status, _ = self.call("PUT", "/api/items/1", {}, headers={"Fly-Client-IP": "203.0.113.9"})
+        self.assertEqual(status, 403)
+        # Fly's health checks and monitors still get through
+        with urllib.request.urlopen(self.root + "/api/health") as r:
+            self.assertEqual(r.status, 200)
+        # via Cloudflare (IPv4 and IPv6 edges) it works
+        req = urllib.request.Request(self.root + "/login", headers=cf)
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.headers["Cache-Control"], "private, no-cache")
+        self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": "2606:4700::1", "CF-Connecting-IP": "203.0.113.9"})[0], 303)
+
+    def test_cloudflare_visitor_ip_used_for_rate_limit(self):
+        self.cloudflare_mode()
+        edge = "162.158.4.4"  # same Cloudflare edge, different visitors
+        for _ in range(10):
+            self.post_login("guess", {"Fly-Client-IP": edge, "CF-Connecting-IP": "203.0.113.5"})
+        self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": edge, "CF-Connecting-IP": "203.0.113.5"})[0], 429)
+        self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": edge, "CF-Connecting-IP": "198.51.100.7"})[0], 303)
+
+    def test_cf_header_ignored_when_not_in_cloudflare_mode(self):
+        self.srv.RequestHandlerClass.app.ip_header = "Fly-Client-IP"
+        for n in range(10):  # rotating a fake CF-Connecting-IP must not dodge the per-client limit
+            self.post_login("guess", {"Fly-Client-IP": "203.0.113.5", "CF-Connecting-IP": f"10.9.9.{n}"})
+        self.assertEqual(self.post_login("jingle", {"Fly-Client-IP": "203.0.113.5", "CF-Connecting-IP": "10.9.9.99"})[0], 429)
 
     def test_global_limit(self):
         limiter = self.srv.RequestHandlerClass.app.limiter

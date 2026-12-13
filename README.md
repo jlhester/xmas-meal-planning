@@ -44,6 +44,8 @@ files next to it).
 | `FAMILY_FILE` | `app/family.json` | family config (falls back to the DB copy, then the example) |
 | `SEED_FILE` | `app/seed.json` | starting menu for an empty database (falls back to the example) |
 | `REQUIRE_FAMILY` | empty | `1` = refuse to start on example data (set in `fly.toml`) |
+| `CLOUDFLARE_ONLY` | empty | `1` = serve only requests from Cloudflare's edge; visitor IP from `CF-Connecting-IP` |
+| `INITIAL_DB` | `app/initial.db` | snapshot to start an empty volume from |
 | `COOKIE_SECURE` | empty | `1` = HTTPS-only cookies (set in `fly.toml`) |
 | `CLIENT_IP_HEADER` | empty | real-client-IP header for login rate limiting (`Fly-Client-IP` on Fly) |
 | `ADMIN_PASSWORD` | empty | the admin's passphrase for deleting dishes; empty = nobody can delete |
@@ -111,9 +113,19 @@ Backups: Fly keeps daily volume snapshots (`fly volumes snapshots list`); `deplo
 consistent copy to `./backups/`. Monitoring: an Uptime Kuma HTTP monitor on `/api/health` (no passphrase needed).
 After the holidays: `fly scale count 0` (keeps the volume) or `fly apps destroy` (deletes everything; back up first).
 
-**Optional: Cloudflare Access (email one-time codes) in front.** Switch the Cloudflare record to proxied
-(orange cloud) and set `CLIENT_IP_HEADER = "CF-Connecting-IP"` in `fly.toml`. Then in Zero Trust, add an Access
-application for the hostname with an "emails" allow list and the one-time PIN login. No app changes.
+**Cloudflare proxy (orange cloud) in front.** Absorbs floods before they reach Fly (Fly bills egress) and
+allows Cloudflare Access later. In this order:
+1. Cloudflare DNS (DNS only): the `_acme-challenge.christmas2026` CNAME and `_fly-ownership.christmas2026` TXT that
+   `fly certs setup christmas2026.<domain>` prints, so Fly can renew the certificate behind the proxy.
+2. SSL/TLS mode **Full (strict)** (anything weaker loops or sends traffic to Fly unencrypted).
+3. Switch the A/AAAA records to Proxied; check `curl -sI https://christmas2026.<domain>/api/health` shows `cf-ray`.
+4. Set `CLOUDFLARE_ONLY = "1"` in `fly.toml` and `fly deploy --ha=false`. The app then serves only requests from
+   Cloudflare's published ranges (the `fly.dev` address gets 403, except `/api/health`), and takes the visitor's
+   address from `CF-Connecting-IP` only on those requests, so it can't be faked for the login limiter.
+   Ranges are built in (`CLOUDFLARE_IPS` env overrides; source https://www.cloudflare.com/ips/).
+Responses send `Cache-Control: private, no-cache`, so Cloudflare never caches pages or data. Leave Rocket Loader off
+(it injects scripts the content policy blocks). Later, Cloudflare Access (Zero Trust → Access → application for the
+hostname, "emails" allow list, one-time PIN) can sit in front with no app changes.
 
 ## Hosting at home instead (not chosen): how to do it safely
 

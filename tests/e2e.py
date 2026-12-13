@@ -16,6 +16,7 @@ os.environ["QUIET"] = "1"
 _APP = Path(__file__).resolve().parent.parent / "app"
 os.environ["FAMILY_FILE"] = str(_APP / "family.example.json")
 os.environ["SEED_FILE"] = str(_APP / "seed.example.json")
+os.environ["INITIAL_DB"] = str(_APP / "no-such-initial.db")  # never start tests from a private snapshot
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
 
