@@ -529,6 +529,18 @@ class TestActivityLog(ServerCase):
         self.assertRegex(headers["Set-Cookie"], r"xmas2026_device=[0-9a-f]{16};")
 
 
+class TestRemovedAllergen(ServerCase):
+    def test_plan_still_loads_when_a_dish_has_an_allergen_no_longer_listed(self):
+        status, item = self.call("POST", "/api/items", new_item(name="Old flag", allergens=["egg"]))
+        self.assertEqual(status, 201)
+        import sqlite3
+        with closing(sqlite3.connect(self.store.path)) as c:
+            c.execute("UPDATE items SET allergens = ? WHERE id = ?", ('["retired-allergen"]', item["id"])); c.commit()
+        status, plan_ = self.call("GET", "/api/plan")
+        self.assertEqual(status, 200)
+        self.assertTrue(any("retired-allergen" in w["message"] for w in plan_["warnings"] if w.get("item_id") == item["id"]))
+
+
 class TestNoAdminPassword(ServerCase):
     admin_password = ""
 

@@ -68,7 +68,8 @@ def check(days, items, meal_info=()):
             out.append(_w("info", "unclaimed", f"{item['name']} has no responsible cook", item["serve_date"], item["meal"], item["id"]))
         if item["allergens"]:
             names = {a["id"]: a["label"] for a in config.ALLERGENS}
-            flagged = ", ".join(names[a] for a in item["allergens"])
+            # .get: a dish may still carry an allergen the family config no longer lists
+            flagged = ", ".join(names.get(a, a) for a in item["allergens"])
             out.append(_w("info", "allergen", f"{item['name']} is flagged for: {flagged}", item["serve_date"], item["meal"], item["id"]))
         if item.get("removal_by"):
             why = f": {item['removal_reason']}" if item.get("removal_reason") else ""
