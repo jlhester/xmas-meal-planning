@@ -83,7 +83,7 @@ uv run --no-project --with playwright python tests/e2e.py /tmp/xmas-shots      #
 ## Hosting on Fly.io (chosen)
 
 Public on the internet, away from the home network. Fly runs the Dockerfile as is, keeps the SQLite file on a
-persistent volume (snapshotted daily), and serves HTTPS. Config: `fly.toml` (Dallas region, one small machine
+persistent volume (snapshotted daily), and serves HTTPS. Config: `fly.toml` (Ashburn, Virginia region, one small machine
 that sleeps when idle). Never scale past one machine: SQLite lives on one volume.
 
 First time:
@@ -91,7 +91,7 @@ First time:
 curl -L https://fly.io/install.sh | sh          # installs flyctl to ~/.fly/bin
 fly auth login
 fly apps create xmas-meal-planner-2026                # name must be unique on Fly; match fly.toml
-fly volumes create xmas_data -r dfw -s 1 -a xmas-meal-planner-2026
+fly volumes create xmas_data -r iad -s 1 -a xmas-meal-planner-2026
 fly secrets set SITE_PASSWORD='…' ADMIN_PASSWORD='…'   # type these yourself; never commit them
 deploy/snapshot-db.sh /path/to/current/xmas.db   # optional: start from existing data instead of the seed
 fly deploy --ha=false                         # one machine only (SQLite)

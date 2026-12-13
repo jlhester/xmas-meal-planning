@@ -1,7 +1,7 @@
 # Fly.io config for the Christmas 2026 meal planner. Deploy: fly deploy --ha=false
 # Secrets (set once, never in this file): fly secrets set SITE_PASSWORD=... ADMIN_PASSWORD=...
 app = "xmas-meal-planner-2026"          # must be unique across Fly; change if taken
-primary_region = "dfw"            # Dallas
+primary_region = "iad"            # Ashburn, VA (Fly retired dfw)
 
 [build]
   dockerfile = "Dockerfile"
@@ -16,7 +16,7 @@ primary_region = "dfw"            # Dallas
   # Never start on the committed example family/menu: needs app/family.json (first deploy) or the DB copy.
   REQUIRE_FAMILY = "1"
 
-# SQLite lives on this volume; Fly snapshots it daily. Create once: fly volumes create xmas_data -r dfw -s 1
+# SQLite lives on this volume; Fly snapshots it daily. Create once: fly volumes create xmas_data -r iad -s 1
 [mounts]
   source = "xmas_data"
   destination = "/data"
