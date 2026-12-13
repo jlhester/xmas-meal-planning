@@ -12,9 +12,9 @@ primary_region = "iad"            # Ashburn, VA (Fly retired dfw)
   COOKIE_SECURE = "1"
   # Address of whoever connected (a visitor, or a Cloudflare edge once proxied). Keep as is.
   CLIENT_IP_HEADER = "Fly-Client-IP"
-  # Turn on ("1") only after the DNS records are proxied by Cloudflare: then only Cloudflare's edge is served
+  # On ("1") since the DNS records are proxied by Cloudflare (2026-12-13): only Cloudflare's edge is served
   # and the visitor address comes from CF-Connecting-IP. See README, "Cloudflare proxy".
-  CLOUDFLARE_ONLY = "0"
+  CLOUDFLARE_ONLY = "1"
   # Never start on the committed example family/menu: needs app/family.json (first deploy) or the DB copy.
   REQUIRE_FAMILY = "1"
 
